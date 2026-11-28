@@ -136,11 +136,10 @@ export type retryBackoffs = {
 local retryBackoff = {}
 
 local function getMaxAttempts(maxRetries: number?): number
-		if maxRetries == nil then
+	if maxRetries == nil or maxRetries < 1 then
 		return math.huge
-	else
-		return math.max(maxRetries,1)
 	end
+	return maxRetries
 end
 
 local function getJitter(jitterPercent: number?): number
@@ -238,9 +237,8 @@ function retryBackoff.FullJitterBackoff(
 	local jitter = getJitter(jitterPercent)
 
 	return runWithBackoff("FullJitterBackoff", maxRetries, action, errorAction, safeCap, function(attempt)
-		local baseWait = 2 ^ attempt
-		local jitterCeiling = math.max(1, math.floor(baseWait * jitter))
-		return math.min(math.random(0, jitterCeiling), safeCap)
+		local delay = math.ldexp(math.random() * jitter, attempt)
+		return math.min(delay, safeCap)
 	end)
 end
 
@@ -255,9 +253,8 @@ function retryBackoff.AdditiveJitterBackoff(
 	local jitter = getJitter(jitterPercent)
 
 	return runWithBackoff("AdditiveJitterBackoff", maxRetries, action, errorAction, safeCap, function(attempt)
-		local baseWait = 2 ^ attempt
-		local jitterCeiling = math.max(1, math.floor(baseWait * jitter))
-		return math.min(baseWait + math.random(0, jitterCeiling), safeCap)
+		local delay = math.ldexp(1 + math.random() * jitter, attempt)
+		return math.min(delay, safeCap)
 	end)
 end
 
@@ -272,10 +269,8 @@ function retryBackoff.EqualJitterBackoff(
 	local jitter = getJitter(jitterPercent)
 
 	return runWithBackoff("EqualJitterBackoff", maxRetries, action, errorAction, safeCap, function(attempt)
-		local baseWait = 2 ^ attempt
-		local fixedPart = baseWait * (1 - jitter)
-		local randomCeiling = math.max(1, math.floor(baseWait * jitter))
-		return math.min(fixedPart + math.random(0, randomCeiling), safeCap)
+		local delay = math.ldexp((1 - jitter) + math.random() * jitter, attempt)
+		return math.min(delay, safeCap)
 	end)
 end
 
@@ -292,9 +287,7 @@ function retryBackoff.ManagedJitterBackoff(
 	local jitter = getJitter(jitterPercent)
 
 	return runWithBackoff("ManagedJitterBackoff", maxRetries, action, errorAction, safeCap, function(attempt)
-		local baseWait = 2 ^ attempt
-		local jitterCeiling = math.max(1, math.floor(baseWait * jitter))
-		local fullJitter = math.random(0, jitterCeiling)
+		local fullJitter = math.ldexp(math.random() * jitter, attempt)
 		return math.min(math.max(safeMinLimit, fullJitter), safeCap)
 	end)
 end
